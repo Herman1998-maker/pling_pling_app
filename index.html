@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f59e0b" id="theme-color">
+  <meta name="description" content="Ett lekfullt ringklockespel med receptionsklocka, dörrklocka och cykelklocka.">
+  <link rel="manifest" id="manifest-link">
+  <link rel="icon" id="favicon-link">
+  <title>Pling! Ringklocka</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { font-family: Inter, sans-serif; }
+    h1, .display { font-family: Fredoka, sans-serif; }
+    body { touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+    .theme-hotel { background: radial-gradient(circle at 50% 35%, #fef3c7 0, #fffbeb 45%, #f8fafc 100%); }
+    .theme-door { background: radial-gradient(circle at 50% 35%, #dbeafe 0, #eff6ff 45%, #f8fafc 100%); }
+    .theme-bike { background: radial-gradient(circle at 50% 35%, #d1fae5 0, #ecfdf5 45%, #f8fafc 100%); }
+    @keyframes ring { 0%,100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-7deg) scale(.96); } 55% { transform: rotate(7deg) scale(1.04); } 80% { transform: rotate(-3deg); } }
+    @keyframes float { 0% { opacity: 1; transform: translate(-50%,0) scale(.8); } 100% { opacity: 0; transform: translate(-50%,-75px) scale(1.1); } }
+    @keyframes ripple { to { opacity: 0; transform: translate(-50%,-50%) scale(2); } }
+    .ringing { animation: ring .5s ease-out; }
+    .float-label { position: absolute; left: 50%; top: 20%; z-index: 3; white-space: nowrap; animation: float .8s ease-out forwards; }
+    .ripple { position: absolute; left: 50%; top: 50%; width: 13rem; height: 13rem; border: 5px solid currentColor; border-radius: 50%; pointer-events: none; animation: ripple .8s ease-out forwards; }
+  </style>
+</head>
+<body id="app" class="theme-hotel min-h-screen flex flex-col justify-between text-slate-800 transition-colors duration-500">
+  <header class="w-full max-w-2xl mx-auto px-4 pt-4 sm:pt-6">
+    <div class="flex items-center justify-between gap-2 mb-4">
+      <div class="flex items-center gap-2.5">
+        <div id="badge" class="w-10 h-10 rounded-2xl bg-amber-500 text-white grid place-items-center text-xl shadow-md">🛎️</div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900">Ringklockan</h1>
+          <p class="text-xs sm:text-sm text-slate-500 font-medium">Tryck på klockan eller tryck <kbd class="px-1.5 py-0.5 bg-white border rounded-md">Mellanslag</kbd></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="install" type="button" class="rounded-2xl bg-slate-900 text-white px-3 py-2 text-xs sm:text-sm font-bold shadow-sm hover:bg-slate-800">Installera app</button>
+        <button id="reset" type="button" class="rounded-2xl bg-white/90 border border-slate-200 px-3 py-2 text-sm font-semibold shadow-sm hover:text-rose-600">↺ <span class="hidden sm:inline">Nollställ</span></button>
+      </div>
+    </div>
+    <div class="grid grid-cols-12 gap-3 bg-white/85 p-4 rounded-3xl border border-white shadow-lg">
+      <div class="col-span-5 sm:col-span-4 border-r border-slate-100">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Antal pling</span>
+        <div class="flex items-baseline gap-1"><span id="counter" class="display text-4xl font-bold tabular-nums">0</span><span class="text-xs text-slate-400">st</span></div>
+      </div>
+      <div class="col-span-7 sm:col-span-8">
+        <div class="flex justify-between mb-1.5"><span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">⚡ Pling-tempo</span><span id="status" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100">Lugnt &amp; stilla</span></div>
+        <div class="h-3.5 bg-slate-100 rounded-full overflow-hidden p-0.5 border"><div id="bar" class="h-full w-0 rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 transition-all"></div></div>
+        <div class="flex justify-between mt-1 text-[11px] text-slate-400"><span id="next">Nästa mål: 10 pling</span><span id="cps">0.0 / sek</span></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 flex flex-col items-center justify-center relative px-4 my-2">
+    <div id="toast" class="h-14 flex items-center justify-center mb-2 text-center"></div>
+    <div id="arena" class="relative flex items-center justify-center w-72 h-72 sm:w-80 sm:h-80">
+      <div id="effects" class="absolute inset-0 pointer-events-none"></div>
+      <button id="bell" type="button" aria-label="Ring på klockan" class="relative z-10 w-64 h-64 sm:w-72 sm:h-72 rounded-full flex items-center justify-center focus:outline-none active:scale-95 transition-transform">
+        <span id="glow" class="absolute inset-6 rounded-full bg-amber-400/25 blur-2xl"></span>
+        <span id="bell-art" class="relative display text-[9rem] sm:text-[10rem] drop-shadow-2xl">🛎️</span>
+      </button>
+    </div>
+    <p id="hint" class="mt-2 text-sm sm:text-base font-semibold text-slate-500 animate-pulse">Tryck på klockan! 👆</p>
+  </main>
+
+  <footer class="w-full max-w-2xl mx-auto px-4 pb-5 sm:pb-7">
+    <div class="bg-white/90 p-3 rounded-3xl border border-white shadow-xl">
+      <div class="text-center mb-2"><span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Välj typ av ringklocka</span></div>
+      <div class="grid grid-cols-3 gap-2 sm:gap-3" role="group" aria-label="Välj typ av ringklocka">
+        <button type="button" data-type="hotel" class="selector rounded-2xl border-2 border-amber-400 bg-amber-50 text-amber-900 py-2.5 px-1 font-semibold"><span class="block text-2xl">🛎️</span><span class="block text-xs sm:text-sm font-bold">Receptionsklocka</span><span class="text-[10px] sm:text-xs">"Pling!"</span></button>
+        <button type="button" data-type="door" class="selector rounded-2xl border-2 border-transparent bg-slate-50 text-slate-600 py-2.5 px-1 font-semibold"><span class="block text-2xl">🚪</span><span class="block text-xs sm:text-sm font-bold">Dörrklocka</span><span class="text-[10px] sm:text-xs">"Pling-plong!"</span></button>
+        <button type="button" data-type="bike" class="selector rounded-2xl border-2 border-transparent bg-slate-50 text-slate-600 py-2.5 px-1 font-semibold"><span class="block text-2xl">🚲</span><span class="block text-xs sm:text-sm font-bold">Cykelklocka</span><span class="text-[10px] sm:text-xs">"Rrrrring!"</span></button>
+      </div>
+    </div>
+  </footer>
+
+  <div id="install-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60" role="dialog" aria-modal="true" aria-labelledby="install-title">
+    <div class="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="install-title" class="display text-xl font-bold text-slate-900">Installera Pling!</h2>
+        <button id="close-install" type="button" aria-label="Stäng" class="rounded-full px-3 py-1 text-slate-500 hover:bg-slate-100">✕</button>
+      </div>
+      <div id="native-install" class="hidden">
+        <p class="text-sm text-slate-600 mb-3">Lägg till spelet på hemskärmen för att öppna det som en app.</p>
+        <button id="trigger-install" type="button" class="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700">Installera Pling! nu</button>
+      </div>
+      <div id="manual-install" class="text-sm text-slate-600">
+        <p>På iPhone eller iPad: öppna sidan i Safari, tryck på <strong>Dela</strong> och välj <strong>Lägg till på hemskärmen</strong>.</p>
+        <p class="mt-2">På Android: öppna webbläsarens meny och välj <strong>Installera app</strong> eller <strong>Lägg till på startskärmen</strong>.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const settings = {
+        hotel: { emoji: '🛎️', theme: '#f59e0b', bg: 'theme-hotel', color: 'text-amber-600', glow: 'bg-amber-400/25', labels: ['PLING!', 'DING!', 'PLING! ✨'], notes: [1568, 3136, 4290, 785] },
+        door: { emoji: '🚪', theme: '#2563eb', bg: 'theme-door', color: 'text-blue-600', glow: 'bg-blue-400/25', labels: ['PLING-PLONG!', 'DING-DONG!', 'HALLÅ! 👋'], notes: [659, 523] },
+        bike: { emoji: '🚲', theme: '#059669', bg: 'theme-bike', color: 'text-emerald-600', glow: 'bg-emerald-400/25', labels: ['RRRRRING!', 'BRING-BRING!', 'UR SPÅR! 🚲'], notes: [2380, 2418, 4790] }
+      };
+      const milestones = [[10, '🛎️', 'Receptionisten kommer springande!'], [25, '👀', 'Nu tittar grannarna ut genom fönstret!'], [50, '🏠', 'Hela huset är vaket!'], [75, '🔥', 'Vilket fantastiskt pling-tempo!'], [100, '👑', 'Du är en äkta Pling-mästare!'], [150, '🚀', 'Plinget hörs ända ut i rymden!'], [250, '🏆', 'Legendarisk klockringare!']];
+      const $ = id => document.getElementById(id);
+      let type = 'hotel', count = 0, timestamps = [], reached = new Set(), audio = null, spacePressed = false, installPrompt = null;
+      const icon = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#f59e0b"/><text x="50%" y="56%" text-anchor="middle" font-size="300">🔔</text></svg>');
+      const manifest = { name: 'Pling! Ringklocka', short_name: 'Pling!', description: 'Ett lekfullt ringklockespel.', start_url: './', display: 'standalone', background_color: '#fffbeb', theme_color: '#f59e0b', lang: 'sv', icons: [{ src: icon, sizes: '512x512', type: 'image/svg+xml', purpose: 'any' }] };
+      $('manifest-link').href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+      $('favicon-link').href = icon;
+
+      function sound() {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        audio ||= new AudioContext();
+        if (audio.state === 'suspended') audio.resume();
+        const now = audio.currentTime;
+        const play = (freq, start, duration, volume = .25) => {
+          const osc = audio.createOscillator(), gain = audio.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(.0001, start);
+          gain.gain.linearRampToValueAtTime(volume, start + .008);
+          gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+          osc.connect(gain); gain.connect(audio.destination);
+          osc.start(start); osc.stop(start + duration + .02);
+        };
+        if (type === 'door') {
+          play(659, now, 1.1, .4); play(523, now + .34, 1.55, .4);
+        } else if (type === 'bike') {
+          [0, .055, .11, .165, .22].forEach((offset, i) => settings.bike.notes.forEach(freq => play(freq, now + offset, i === 4 ? .95 : .22, .17)));
+        } else {
+          [2.3, 1.5, .9, 1.8].forEach((duration, i) => play(settings.hotel.notes[i], now, duration, [.42, .22, .14, .12][i]));
+          play(2400, now, .035, .12);
+        }
+      }
+
+      function updateMilestone() {
+        const milestone = milestones.find(item => item[0] === count);
+        if (milestone && !reached.has(count)) {
+          reached.add(count);
+          $('toast').innerHTML = `<div class="rounded-2xl bg-slate-900 text-white px-4 py-2 shadow-xl"><strong class="display text-amber-300">${milestone[1]} ${count} pling!</strong><div class="text-sm">${milestone[2]}</div></div>`;
+          setTimeout(() => { $('toast').textContent = ''; }, 3400);
+        }
+        const next = milestones.find(item => item[0] > count);
+        $('next').textContent = next ? `Nästa mål: ${next[0]} pling` : 'Alla mål avklarade! 🌟';
+      }
+
+      function ring() {
+        sound();
+        count += 1;
+        $('counter').textContent = count;
+        timestamps.push(performance.now());
+        if (navigator.vibrate) navigator.vibrate(type === 'door' ? [25, 60, 35] : type === 'bike' ? [15, 25, 15, 25, 20] : 30);
+        const art = $('bell-art');
+        art.classList.remove('ringing'); void art.offsetWidth; art.classList.add('ringing');
+        const effect = document.createElement('span');
+        effect.className = `ripple ${settings[type].color}`;
+        $('effects').appendChild(effect);
+        setTimeout(() => effect.remove(), 850);
+        const label = document.createElement('span');
+        label.className = `float-label display text-xl font-bold ${settings[type].color}`;
+        label.textContent = settings[type].labels[Math.floor(Math.random() * settings[type].labels.length)];
+        $('effects').appendChild(label); setTimeout(() => label.remove(), 850);
+        if (count === 1) { $('hint').classList.remove('animate-pulse'); $('hint').textContent = 'Fortsätt plinga för att fylla mätaren! ⚡'; }
+        updateMilestone();
+      }
+
+      $('bell').addEventListener('pointerdown', event => { event.preventDefault(); ring(); });
+      window.addEventListener('keydown', event => {
+        if (event.code === 'Space' && !spacePressed && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+          event.preventDefault(); spacePressed = true; ring();
+        }
+      });
+      window.addEventListener('keyup', event => { if (event.code === 'Space') spacePressed = false; });
+      document.querySelectorAll('.selector').forEach(button => button.addEventListener('click', () => {
+        type = button.dataset.type;
+        const config = settings[type];
+        document.body.className = `${config.bg} min-h-screen flex flex-col justify-between text-slate-800 transition-colors duration-500`;
+        $('theme-color').content = config.theme; $('badge').textContent = config.emoji;
+        $('badge').className = `w-10 h-10 rounded-2xl text-white grid place-items-center text-xl shadow-md ${type === 'hotel' ? 'bg-amber-500' : type === 'door' ? 'bg-blue-600' : 'bg-emerald-600'}`;
+        $('bell-art').textContent = config.emoji; $('bell-art').className = `relative display text-[9rem] sm:text-[10rem] drop-shadow-2xl ${config.color}`;
+        $('glow').className = `absolute inset-6 rounded-full ${config.glow} blur-2xl`;
+        document.querySelectorAll('.selector').forEach(item => {
+          item.className = 'selector rounded-2xl border-2 py-2.5 px-1 font-semibold ' + (item === button
+            ? type === 'hotel' ? 'border-amber-400 bg-amber-50 text-amber-900' : type === 'door' ? 'border-blue-500 bg-blue-50 text-blue-900' : 'border-emerald-500 bg-emerald-50 text-emerald-900'
+            : 'border-transparent bg-slate-50 text-slate-600');
+        });
+        ring();
+      }));
+      $('reset').addEventListener('click', () => {
+        count = 0; timestamps = []; reached.clear(); $('counter').textContent = '0';
+        $('next').textContent = 'Nästa mål: 10 pling'; $('toast').textContent = '';
+        $('hint').classList.add('animate-pulse'); $('hint').textContent = 'Tryck på klockan! 👆';
+      });
+      const installModal = $('install-modal');
+      const closeInstallModal = () => { installModal.classList.add('hidden'); installModal.classList.remove('flex'); };
+      $('install').addEventListener('click', () => { installModal.classList.remove('hidden'); installModal.classList.add('flex'); });
+      $('close-install').addEventListener('click', closeInstallModal);
+      installModal.addEventListener('click', event => { if (event.target === installModal) closeInstallModal(); });
+      window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault(); installPrompt = event;
+        $('native-install').classList.remove('hidden'); $('manual-install').classList.add('hidden');
+      });
+      $('trigger-install').addEventListener('click', async () => {
+        if (!installPrompt) return;
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        installPrompt = null;
+        closeInstallModal();
+      });
+      function updateSpeed() {
+        const now = performance.now();
+        timestamps = timestamps.filter(timestamp => now - timestamp <= 2500);
+        const cps = timestamps.length / 2.5;
+        $('bar').style.width = `${Math.min(100, cps / 7 * 100)}%`;
+        $('cps').textContent = `${cps.toFixed(1)} / sek`;
+        const status = cps === 0 ? ['Lugnt & stilla', 'bg-slate-100 text-slate-600'] : cps < 2.2 ? ['Trevligt plingande 🙂', 'bg-amber-100 text-amber-800'] : cps < 4.5 ? ['Snabba fingrar! 🔥', 'bg-orange-100 text-orange-800'] : ['TURBO-PLING!! ⚡🚀', 'bg-rose-100 text-rose-700'];
+        $('status').textContent = status[0]; $('status').className = `text-xs font-bold px-2 py-0.5 rounded-full ${status[1]}`;
+        requestAnimationFrame(updateSpeed);
+      }
+      requestAnimationFrame(updateSpeed);
+    })();
+  </script>
+</body>
+</html>
